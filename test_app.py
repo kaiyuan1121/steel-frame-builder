@@ -73,3 +73,6 @@ members=[{"kind":"beam","start":[0,0],"end":[8200,0],"label":"H450X200X6X12"},
 built,skipped=app.build_in_tekla(Model(),members)
 assert built==2 and skipped==1 and calls["insert"]==2, (built,skipped,calls)
 print("TEKLA STUB PASS built",built,"skipped",skipped)
+ms=[{"start":[5568000,960000],"end":[5576000,960000]}]
+app.normalize_members(ms); assert ms[0]["start"]==[0,0]
+print("NORMALIZE PASS")

@@ -115,7 +115,7 @@ class App(tk.Tk):
             members, excluded = extract_members(self.path)
             if not members:
                 cols, beams, excluded = extract_stlayer(self.path); members = [{"kind":"column","start":[c[0],c[1]],"end":[c[0],c[1]],"label":"□300X300X10"} for c in cols] + beams
-            built, skipped = build_in_tekla(model, members)
+            members = normalize_members(members); built, skipped = build_in_tekla(model, members)
             model.CommitChanges()
             report = {"time": str(datetime.datetime.now()), "built": built, "skipped_unrecognized": skipped,
                       "excluded_ambiguous": len(excluded), "reconcile": f"built{built}+skipped{skipped}+excluded{len(excluded)}"}
@@ -285,6 +285,17 @@ def expand_shared_sheet(sheet):
     """三层共图拆分: 一张图多标高 -> 每层一份, 柱跨层连续由建模时按层高分段"""
     return [{"title":sheet["title"],"level":lv} for lv in sheet["levels"]] or [sheet]
 
+
+def normalize_members(members):
+    """坐标归一化: 减最小x/y原点, 避免DXF大坐标建到远处"""
+    if not members: return members
+    xs=[m["start"][0] for m in members]+[m["end"][0] for m in members]
+    ys=[m["start"][1] for m in members]+[m["end"][1] for m in members]
+    ox,oy=min(xs),min(ys)
+    for m in members:
+        m["start"]=[m["start"][0]-ox,m["start"][1]-oy]
+        m["end"]=[m["end"][0]-ox,m["end"][1]-oy]
+    return members
 
 def build_in_tekla(model, members):
     """真建模: 按线坐标建梁柱 Position MIDDLE, 变截面大头朝柱已在提取时定向, 未识别不建"""
