@@ -115,7 +115,7 @@ class App(tk.Tk):
             members, excluded = extract_members(self.path)
             if not members:
                 cols, beams, excluded = extract_stlayer(self.path); members = [{"kind":"column","start":[c[0],c[1]],"end":[c[0],c[1]],"label":"□300X300X10"} for c in cols] + beams
-            members = normalize_members(members); built, skipped = build_in_tekla(model, members)
+            members = normalize_members(filter_plan_members(members)); built, skipped = build_in_tekla(model, members)
             model.CommitChanges()
             report = {"time": str(datetime.datetime.now()), "built": built, "skipped_unrecognized": skipped,
                       "excluded_ambiguous": len(excluded), "reconcile": f"built{built}+skipped{skipped}+excluded{len(excluded)}"}
@@ -285,6 +285,17 @@ def expand_shared_sheet(sheet):
     """三层共图拆分: 一张图多标高 -> 每层一份, 柱跨层连续由建模时按层高分段"""
     return [{"title":sheet["title"],"level":lv} for lv in sheet["levels"]] or [sheet]
 
+
+def filter_plan_members(members):
+    """只取平面图: 梁构件/柱构件图层 + 轴线方向(横/竖) + 最密分块簇"""
+    ms=[m for m in members if m.get("layer") in ("梁构件","柱构件")]
+    ms=[m for m in ms if abs(m["start"][0]-m["end"][0])<50 or abs(m["start"][1]-m["end"][1])<50]
+    if not ms: return members
+    # 按10万网格分块取最密簇(单张平面图)
+    import collections
+    buckets=collections.Counter((m["start"][0]//100000,m["start"][1]//100000) for m in ms)
+    best=buckets.most_common(1)[0][0]
+    return [m for m in ms if (m["start"][0]//100000,m["start"][1]//100000)==best]
 
 def normalize_members(members):
     """坐标归一化: 减最小x/y原点, 避免DXF大坐标建到远处"""
