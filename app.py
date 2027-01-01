@@ -115,6 +115,9 @@ class App(tk.Tk):
             members, excluded = extract_members(self.path)
             if not members:
                 cols, beams, excluded = extract_stlayer(self.path); members = [{"kind":"column","start":[c[0],c[1]],"end":[c[0],c[1]],"label":"□300X300X10"} for c in cols] + beams
+            tbl=section_table(self.path)
+            for m in members:
+                if m.get("label") in tbl: m["spec"]=tbl[m["label"]]
             members = normalize_members(filter_plan_members(members)); built, skipped = build_in_tekla(model, members)
             model.CommitChanges()
             report = {"time": str(datetime.datetime.now()), "built": built, "skipped_unrecognized": skipped,
@@ -286,6 +289,16 @@ def expand_shared_sheet(sheet):
     return [{"title":sheet["title"],"level":lv} for lv in sheet["levels"]] or [sheet]
 
 
+def section_table(path):
+    """编号套截面表: 同行文字 编号+H规格, 未注明钢柱为GZx"""
+    doc=ezdxf.readfile(path); table={}
+    for e in doc.modelspace():
+        if e.dxftype()!='TEXT': continue
+        tx=e.dxf.text.strip().upper()
+        m=re.search(r'(GKL|GL|GKZ|GZ|KZ)(\d+)\D+(H\(?\d[^ ]*)',tx)
+        if m: table[m.group(1)+m.group(2)]=m.group(3)
+    return table
+
 def filter_plan_members(members):
     """只取平面图: 梁构件/柱构件图层 + 轴线方向(横/竖) + 最密分块簇"""
     ms=[m for m in members if m.get("layer") in ("梁构件","柱构件")]
@@ -322,8 +335,8 @@ def build_in_tekla(model, members):
         part.Profile.ProfileString = prof
         part.Material.MaterialString = m.get("material", "Q355B")
         part.Class = "3"
-        sx,sy = m.get("start",[m.get("x1",0),m.get("y1",0)]); part.StartPoint = Point(float(sx), float(sy), float(m.get("z1", z)))
-        ex,ey = m.get("end",[m.get("x2",0),m.get("y2",0)]); part.EndPoint = Point(float(ex), float(ey), float(m.get("z2", z if m.get("kind")!="column" else 0)))
+        sx,sy = m.get("start",[m.get("x1",0),m.get("y1",0)]); part.StartPoint = Point(float(sx), float(sy), float(0 if m.get("kind")=="column" else z))
+        ex,ey = (sx,sy) if m.get("kind")=="column" else m.get("end",[m.get("x2",0),m.get("y2",0)]); part.EndPoint = Point(float(ex), float(ey), float(z))
         try:
             part.Position.Depth = Position.DepthEnum.MIDDLE
             part.Position.Plane = Position.PlaneEnum.MIDDLE
