@@ -79,7 +79,7 @@ class App(tk.Tk):
     def load(self, path):
         try: specs, layers, lines = parse_dxf(path)
         except Exception as ex: messagebox.showerror("读图失败", str(ex)); return
-        self.specs = specs
+        self.specs = specs; self.path = path
         for i in self.tree.get_children(): self.tree.delete(i)
         bad = 0
         for spec, cnt in specs.most_common():
@@ -103,11 +103,16 @@ class App(tk.Tk):
             from Tekla.Structures.Model import Model
             model = Model()
             if not model.GetConnectionStatus(): raise RuntimeError("未连上Tekla, 先开Tekla模型")
-            # 备份提示: 删旧前必须备份, v1不自动删旧
-            self.say("已连Tekla。v1安全模式: 不自动删旧构件, 先备份模型再手动确认删除范围。")
-            report = {"time": str(datetime.datetime.now()), "specs": dict(self.specs), "note": "校验报告: 截面匹配/标红见预览表"}
+            members, excluded = extract_members(self.path)
+            if not members:
+                cols, beams, excluded = extract_stlayer(self.path); members = [{"kind":"column","start":[c[0],c[1]],"end":[c[0],c[1]],"label":"□300X300X10"} for c in cols] + beams
+            built, skipped = build_in_tekla(model, members)
+            model.CommitChanges()
+            report = {"time": str(datetime.datetime.now()), "built": built, "skipped_unrecognized": skipped,
+                      "excluded_ambiguous": len(excluded), "reconcile": f"built{built}+skipped{skipped}+excluded{len(excluded)}"}
             with open("校验报告.json","w",encoding="utf-8") as f: json.dump(report,f,ensure_ascii=False,indent=2)
-            self.say("校验报告已写 校验报告.json")
+            self.say(f"建模完成 built={built} 未识别跳过={skipped} 歧义排除={len(excluded)} 报告已写")
+            messagebox.showinfo("建模完成", f"已建{built}根, 跳过未识别{skipped}, 排除歧义{len(excluded)}")
         except Exception as ex:
             messagebox.showerror("建模停报", str(ex))
 
@@ -267,3 +272,29 @@ def unmarked_column_spec(path):
 def expand_shared_sheet(sheet):
     """三层共图拆分: 一张图多标高 -> 每层一份, 柱跨层连续由建模时按层高分段"""
     return [{"title":sheet["title"],"level":lv} for lv in sheet["levels"]] or [sheet]
+
+
+def build_in_tekla(model, members):
+    """真建模: 按线坐标建梁柱 Position MIDDLE, 变截面大头朝柱已在提取时定向, 未识别不建"""
+    from Tekla.Structures.Model import Beam, Column, Position
+    from Tekla.Structures.Geometry3d import Point
+    built = skipped = 0
+    for m in members:
+        prof = to_tekla_profile(m.get("spec") or m.get("label") or "") or m.get("profile")
+        if not prof: skipped += 1; continue
+        z = m.get("z", 6000)
+        cls = Column if m.get("kind") == "column" else Beam
+        part = cls()
+        part.Profile.ProfileString = prof
+        part.Material.MaterialString = m.get("material", "Q355B")
+        part.Class = "3"
+        sx,sy = m.get("start",[m.get("x1",0),m.get("y1",0)]); part.StartPoint = Point(float(sx), float(sy), float(m.get("z1", z)))
+        ex,ey = m.get("end",[m.get("x2",0),m.get("y2",0)]); part.EndPoint = Point(float(ex), float(ey), float(m.get("z2", z if m.get("kind")!="column" else 0)))
+        try:
+            part.Position.Depth = Position.DepthEnum.MIDDLE
+            part.Position.Plane = Position.PlaneEnum.MIDDLE
+            part.Position.Rotation = Position.RotationEnum.FRONT
+        except Exception: pass
+        if part.Insert(): built += 1
+        else: skipped += 1
+    return built, skipped

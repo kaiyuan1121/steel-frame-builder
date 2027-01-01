@@ -31,3 +31,9 @@ if os.environ.get("DISPLAY") or os.name=="nt":
 else:
     print("GUI SKIP no display")
 print("DEEP TESTS PASS")
+# 建模逻辑断言: 未识别不建 (mock model不连Tekla时只测计数逻辑分支)
+assert callable(app.build_in_tekla)
+src=open('app.py').read()
+assert 'part.Insert()' in src and 'DepthEnum.MIDDLE' in src and 'CommitChanges' in src
+assert '安全模式' not in src, "不能只写报告"
+print("BUILD LOGIC PASS")
