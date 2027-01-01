@@ -118,6 +118,7 @@ class App(tk.Tk):
             tbl=section_table(self.path)
             for m in members:
                 if m.get("label") in tbl: m["spec"]=tbl[m["label"]]
+            backup_and_delete_old(model)
             members = normalize_members(filter_plan_members(members)); built, skipped = build_in_tekla(model, members)
             model.CommitChanges()
             report = {"time": str(datetime.datetime.now()), "built": built, "skipped_unrecognized": skipped,
@@ -334,7 +335,7 @@ def build_in_tekla(model, members):
         part = cls()
         part.Profile.ProfileString = prof
         part.Material.MaterialString = m.get("material", "Q355B")
-        part.Class = "3"
+        part.Class = "3"; part.Name = "SFB-" + str(m.get("kind","beam"))
         sx,sy = m.get("start",[m.get("x1",0),m.get("y1",0)]); part.StartPoint = Point(float(sx), float(sy), float(0 if m.get("kind")=="column" else z))
         ex,ey = (sx,sy) if m.get("kind")=="column" else m.get("end",[m.get("x2",0),m.get("y2",0)]); part.EndPoint = Point(float(ex), float(ey), float(z))
         try:
