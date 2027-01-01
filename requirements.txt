@@ -1,0 +1,4 @@
+ezdxf
+pythonnet
+tkinterdnd2
+pyinstaller
