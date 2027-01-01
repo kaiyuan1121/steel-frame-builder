@@ -15,27 +15,52 @@ def elevations(path):
         if e.dxftype()=='TEXT' and '梁顶标高' in e.dxf.text:
             out+=[float(x) for x in re.findall(r'(\d+\.\d+)m',e.dxf.text)]
     return sorted(set(out))
+BEAM_LAYERS=('梁构件','STLayerSet-Beam')
+COL_LAYERS=('柱构件','STLayerSet-Col')
+def _text(e):
+    t=getattr(e.dxf,'text','') or ''
+    return re.sub(r'\\[A-Za-z][^;]*;|[{}]','',t).strip().upper()
 def members(path):
     doc=ezdxf.readfile(path); msp=doc.modelspace()
-    labels=[(e.dxf.text.strip().upper(),e.dxf.insert.x,e.dxf.insert.y) for e in msp if e.dxftype()=='TEXT' and re.match(r'^(GKL|GL|GKZ|GZ|KZ)\d+$|^H\(?\d',e.dxf.text.strip().upper())]
+    labels=[]
+    for e in msp:
+        if e.dxftype() in ('TEXT','MTEXT'):
+            t=_text(e)
+            if re.match(r'^(GKL|GL|GKZ|GZ|KZ|XGZ|XGL)\d+(-\d+)?$',t):
+                labels.append((t,e.dxf.insert.x,e.dxf.insert.y))
+    def nearest(mx,my):
+        if not labels: return '?无编号',99999
+        t,x,y=min(labels,key=lambda a:(a[1]-mx)**2+(a[2]-my)**2)
+        d=((x-mx)**2+(y-my)**2)**.5
+        return (t if d<3000 else '?不确定超距'),d
     out=[]; uncertain=[]
     for e in msp:
-        if e.dxftype()!='LINE' or e.dxf.layer not in ('梁构件','柱构件'): continue
-        s,t=e.dxf.start,e.dxf.end; L=((s.x-t.x)**2+(s.y-t.y)**2)**.5
-        if L<500: uncertain.append(('短段',e.dxf.layer,round(L))); continue
-        if abs(s.x-t.x)>50 and abs(s.y-t.y)>50: uncertain.append(('斜线',e.dxf.layer,round(L))); continue
-        mx,my=(s.x+t.x)/2,(s.y+t.y)/2
-        ranked=sorted(labels,key=lambda a:(a[1]-mx)**2+(a[2]-my)**2)
-        d=((ranked[0][1]-mx)**2+(ranked[0][2]-my)**2)**.5 if ranked else 99999
-        label=ranked[0][0] if ranked and d<2000 else '?不确定超距'
-        out.append({'kind':'column' if e.dxf.layer=='柱构件' else 'beam','layer':e.dxf.layer,
-          'start':[round(s.x),round(s.y)],'end':[round(t.x),round(t.y)],'length':round(L),'label':label})
-    # 最密分块
+        layer=e.dxf.layer
+        if layer in COL_LAYERS and e.dxftype()=='INSERT':
+            x,y=e.dxf.insert.x,e.dxf.insert.y; label,d=nearest(x,y)
+            out.append({'kind':'column','layer':layer,'start':[round(x),round(y)],'end':[round(x),round(y)],'length':0,'label':label}); continue
+        if layer not in BEAM_LAYERS+COL_LAYERS: continue
+        if e.dxftype()=='LINE':
+            pts=[(e.dxf.start.x,e.dxf.start.y),(e.dxf.end.x,e.dxf.end.y)]
+        elif e.dxftype()=='LWPOLYLINE':
+            pts=[(q[0],q[1]) for q in e.get_points()]
+            if len(pts)<2: continue
+            pts=[pts[0],pts[-1]] if pts[0]!=pts[-1] else [pts[0],pts[len(pts)//2]]
+        else: continue
+        (sx,sy),(tx,ty)=pts; L=((sx-tx)**2+(sy-ty)**2)**.5
+        if L<500: uncertain.append(('短段',layer,round(L))); continue
+        if abs(sx-tx)>50 and abs(sy-ty)>50: uncertain.append(('斜线',layer,round(L))); continue
+        label,d=nearest((sx+tx)/2,(sy+ty)/2)
+        out.append({'kind':'column' if layer in COL_LAYERS else 'beam','layer':layer,
+          'start':[round(sx),round(sy)],'end':[round(tx),round(ty)],'length':round(L),'label':label})
     if out:
+        # 选编号能对上的最密分块,避免选中详图区(编号全超距)
         buckets=collections.Counter((m['start'][0]//100000,m['start'][1]//100000) for m in out)
-        best=buckets.most_common(1)[0][0]
-        out=[m for m in out if (m['start'][0]//100000,m['start'][1]//100000)==best]
-        ox=min(m['start'][0] for m in out); oy=min(m['start'][1] for m in out)
+        labeled=collections.Counter((m['start'][0]//100000,m['start'][1]//100000) for m in out if not m['label'].startswith('?'))
+        if sum(labeled.values())<len(out)//2:
+            best=max(buckets,key=lambda b:(labeled.get(b,0),buckets[b]))
+            out=[m for m in out if (m['start'][0]//100000,m['start'][1]//100000)==best]
+        ox=min(min(m['start'][0],m['end'][0]) for m in out); oy=min(min(m['start'][1],m['end'][1]) for m in out)
         for m in out:
             m['start']=[m['start'][0]-ox,m['start'][1]-oy]; m['end']=[m['end'][0]-ox,m['end'][1]-oy]
     return out,uncertain
@@ -58,7 +83,7 @@ class App(tk.Tk):
         self.data,unc=members(p)
         for i in self.tree.get_children(): self.tree.delete(i)
         for m in self.data: self.tree.insert('','end',values=(m['kind'],m['label'],m['start'],m['end'],m['length']))
-        self.sheet_box['values']=[s[0] for s in sheets(p)]; self.sheet_box.current(0)
+        vals=[s[0] for s in sheets(p)]; self.sheet_box['values']=vals or ['未识别到平面图标题']; self.sheet_box.current(0)
         self.info.config(text=f"平面图{sheets(p)} 标高{elevations(p)} 清单{len(self.data)}根 不确定{len(unc)}项")
     def edit(self,e):
         item=self.tree.focus()
