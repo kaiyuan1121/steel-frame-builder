@@ -9,6 +9,7 @@ jobs:
         with: {python-version: '3.12'}
       - run: pip install -r requirements.txt
       - run: python -m py_compile app.py
+      - run: python test_app.py
       - run: pyinstaller --onefile --windowed --name SteelFrameBuilder app.py
       - name: smoke
         run: |
