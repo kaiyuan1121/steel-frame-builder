@@ -33,17 +33,17 @@ else:
 print("DEEP TESTS PASS")
 # 建模逻辑断言: 未识别不建 (mock model不连Tekla时只测计数逻辑分支)
 assert callable(app.build_in_tekla)
-src=open('app.py').read()
+src=open('app.py', encoding='utf-8').read()
 assert 'part.Insert()' in src and 'DepthEnum.MIDDLE' in src and 'CommitChanges' in src
 assert '安全模式' not in src, "不能只写报告"
 print("BUILD LOGIC PASS")
 # 启动建模路径: 函数全定义
 for fn in ["extract_members","extract_stlayer","build_in_tekla","split_sheets","read_elevations"]:
     assert callable(getattr(app,fn)), fn
-src=open('app.py').read()
+src=open('app.py', encoding='utf-8').read()
 assert src.index('def extract_members') < src.index('App().mainloop()')
 print("STARTUP PATH PASS")
-src=open('app.py').read()
+src=open('app.py', encoding='utf-8').read()
 assert 'import Beam, Column' not in src and 'Column' not in src.split('build_in_tekla')[1].split('def ')[0]
 print("IMPORT PATH PASS")
 # Tekla API桩测试
