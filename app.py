@@ -274,14 +274,14 @@ def expand_shared_sheet(sheet):
 
 def build_in_tekla(model, members):
     """真建模: 按线坐标建梁柱 Position MIDDLE, 变截面大头朝柱已在提取时定向, 未识别不建"""
-    from Tekla.Structures.Model import Beam, Column, Position
+    from Tekla.Structures.Model import Beam, Position
     from Tekla.Structures.Geometry3d import Point
     built = skipped = 0
     for m in members:
         prof = to_tekla_profile(m.get("spec") or m.get("label") or "") or m.get("profile")
         if not prof: skipped += 1; continue
         z = m.get("z", 6000)
-        cls = Column if m.get("kind") == "column" else Beam
+        cls = Beam  # Tekla柱也是Beam类竖向
         part = cls()
         part.Profile.ProfileString = prof
         part.Material.MaterialString = m.get("material", "Q355B")

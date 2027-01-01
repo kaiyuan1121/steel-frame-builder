@@ -43,3 +43,6 @@ for fn in ["extract_members","extract_stlayer","build_in_tekla","split_sheets","
 src=open('app.py', encoding='utf-8').read()
 assert src.index('def extract_members') < src.index('App().mainloop()')
 print("STARTUP PATH PASS")
+src=open('app.py', encoding='utf-8').read()
+assert 'import Beam, Column' not in src and 'Column' not in src.split('build_in_tekla')[1].split('def ')[0]
+print("IMPORT PATH PASS")
