@@ -14,3 +14,20 @@ if p and os.path.exists(p):
     elev=app.read_elevations(p); assert elev, "标高为空"
     print("sheets",len(sheets),"elev",elev)
 print("ALL TESTS PASS")
+# DWG无转换器报错断言
+try:
+    app.dwg_to_dxf("/tmp/nope.dwg"); raise AssertionError("应报错")
+except RuntimeError as e:
+    assert "转换器" in str(e)
+# GUI无头: 有显示才跑, 无显示跳过不假装
+import os
+if os.environ.get("DISPLAY") or os.name=="nt":
+    a=app.App(); a.update()
+    import tempfile,ezdxf
+    d=ezdxf.new();m=d.modelspace();m.add_text("H450X200X6X12");f=tempfile.mktemp(suffix=".dxf");d.saveas(f)
+    a.load(f); a.update()
+    assert len(a.tree.get_children())>=1, "预览表空"
+    a.destroy(); print("GUI PASS")
+else:
+    print("GUI SKIP no display")
+print("DEEP TESTS PASS")
