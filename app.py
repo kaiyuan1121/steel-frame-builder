@@ -92,11 +92,20 @@ class App(tk.Tk):
         if not specs: self.tree.insert("", "end", values=("未识别截面标注","手动选",0,"标红:弹窗手动选"), tags=("bad",))
         self.say("梁柱按图纸线实际位置建, 不强制对柱中; 变截面大头朝柱; 识别不了不硬建")
     def build(self):
-        if not self.specs: messagebox.showwarning("先读图","先打开DXF预览确认"); return
+        self.say("建模按钮已点击, 开始连接Tekla..."); self.update()
+        try:
+            with open("建模日志.txt","a",encoding="utf-8") as f: f.write(str(datetime.datetime.now())+" build clicked\n")
+        except Exception: pass
+        if not getattr(self,"specs",None):
+            self.say("未读图: 先打开DXF预览"); messagebox.showwarning("先读图","先打开DXF预览确认再建模"); return
         bad = [s for s in self.specs if not to_tekla_profile(s)]
         if bad: messagebox.showerror("停报", "识别不了不硬建:\n"+"\n".join(bad)); return
         try:
-            import clr, sys
+            self.say("加载pythonnet/clr..."); self.update()
+            try:
+                import clr, sys
+            except Exception as ex:
+                raise RuntimeError("pythonnet/clr加载失败, exe需含pythonnet且Tekla2024已开: "+str(ex))
             for p in [r"C:\TeklaStructures\2024.0\bin", r"C:\Program Files\Tekla Structures\2024.0\bin"]:
                 if os.path.isdir(p): sys.path.append(p)
             clr.AddReference("Tekla.Structures"); clr.AddReference("Tekla.Structures.Model")
@@ -114,7 +123,12 @@ class App(tk.Tk):
             self.say(f"建模完成 built={built} 未识别跳过={skipped} 歧义排除={len(excluded)} 报告已写")
             messagebox.showinfo("建模完成", f"已建{built}根, 跳过未识别{skipped}, 排除歧义{len(excluded)}")
         except Exception as ex:
-            messagebox.showerror("建模停报", str(ex))
+            import traceback; tb=traceback.format_exc()
+            self.say("建模失败: "+str(ex)); self.say(tb)
+            try:
+                with open("建模日志.txt","a",encoding="utf-8") as f: f.write(tb+"\n")
+            except Exception: pass
+            messagebox.showerror("建模失败", str(ex)+"\n\n详情见建模日志.txt")
 
 
 # ---- 核心: 中心线提取 / 大头朝柱 / 备份删旧 ----
