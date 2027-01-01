@@ -116,8 +116,6 @@ class App(tk.Tk):
         except Exception as ex:
             messagebox.showerror("建模停报", str(ex))
 
-if __name__ == "__main__":
-    App().mainloop()
 
 # ---- 核心: 中心线提取 / 大头朝柱 / 备份删旧 ----
 BEAM_LAYERS = ("梁","BEAM","liang","S_BEAM","次梁")
@@ -298,3 +296,6 @@ def build_in_tekla(model, members):
         if part.Insert(): built += 1
         else: skipped += 1
     return built, skipped
+
+if __name__ == "__main__":
+    App().mainloop()

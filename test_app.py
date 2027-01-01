@@ -37,3 +37,9 @@ src=open('app.py', encoding='utf-8').read()
 assert 'part.Insert()' in src and 'DepthEnum.MIDDLE' in src and 'CommitChanges' in src
 assert '安全模式' not in src, "不能只写报告"
 print("BUILD LOGIC PASS")
+# 启动建模路径: 函数全定义
+for fn in ["extract_members","extract_stlayer","build_in_tekla","split_sheets","read_elevations"]:
+    assert callable(getattr(app,fn)), fn
+src=open('app.py', encoding='utf-8').read()
+assert src.index('def extract_members') < src.index('App().mainloop()')
+print("STARTUP PATH PASS")
