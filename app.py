@@ -28,12 +28,18 @@ def members(path):
             t=_text(e)
             if re.match(r'^(GKL|GL|GKZ|GZ|KZ|XGZ|XGL)\d+(-\d+)?$',t):
                 labels.append((t,e.dxf.insert.x,e.dxf.insert.y))
-    def nearest(mx,my,kind='beam'):
+    def nearest(mx,my,kind='beam',seg=None):
         pool=[a for a in labels if a[0].startswith(('GKZ','GZ','KZ','XGZ'))] if kind=='column' else [a for a in labels if a[0].startswith(('GKL','GL','XGL'))]
         if not pool: return '?无编号',99999
-        t,x,y=min(pool,key=lambda a:(a[1]-mx)**2+(a[2]-my)**2)
-        d=((x-mx)**2+(y-my)**2)**.5
-        return (t if d<3000 else '?不确定超距'),d
+        def dist(a):
+            x,y=a[1],a[2]
+            if seg:
+                (sx,sy),(tx,ty)=seg; dx,dy=tx-sx,ty-sy; L2=dx*dx+dy*dy
+                u=0 if L2==0 else max(0,min(1,((x-sx)*dx+(y-sy)*dy)/L2))
+                return ((x-(sx+u*dx))**2+(y-(sy+u*dy))**2)**.5
+            return ((x-mx)**2+(y-my)**2)**.5
+        a=min(pool,key=dist); d=dist(a)
+        return (a[0] if d<3000 else '?不确定超距'),d
     out=[]; uncertain=[]; short=[]
     for e in msp:
         layer=e.dxf.layer
@@ -51,7 +57,7 @@ def members(path):
         (sx,sy),(tx,ty)=pts; L=((sx-tx)**2+(sy-ty)**2)**.5
         if L<200: uncertain.append(('短段',layer,round(L))); continue
         if abs(sx-tx)>50 and abs(sy-ty)>50: uncertain.append(('斜线',layer,round(L))); continue
-        label,d=nearest((sx+tx)/2,(sy+ty)/2,'column' if layer in COL_LAYERS else 'beam')
+        label,d=nearest((sx+tx)/2,(sy+ty)/2,'column' if layer in COL_LAYERS else 'beam',seg=((sx,sy),(tx,ty)))
         (short if L<500 else out).append({'kind':'column' if layer in COL_LAYERS else 'beam','layer':layer,
           'start':[round(sx),round(sy)],'end':[round(tx),round(ty)],'length':round(L),'label':label,'_d':round(d)})
     if out:
